@@ -45,19 +45,24 @@ public class LRUCache<K, V> {
   }
 
   public void put(K key, V value) {
-    if (map.containsKey(key)) {
-      Node node = map.get(key);
-      node.value = value;
-      moveToHead(node);
-    } else {
-      if (map.size() >= capacity) {
-        Node lru = tail.prev;
-        removeNode(lru);
-        map.remove(lru.key);
+    lock.lock();
+    try {
+      if (map.containsKey(key)) {
+        Node node = map.get(key);
+        node.value = value;
+        moveToHead(node);
+      } else {
+        if (map.size() >= capacity) {
+          Node lru = tail.prev;
+          removeNode(lru);
+          map.remove(lru.key);
+        }
+        Node newNode = new Node(key, value);
+        map.put(key, newNode);
+        addToHead(newNode);
       }
-      Node newNode = new Node(key, value);
-      map.put(key, newNode);
-      addToHead(newNode);
+    } finally {
+      lock.unlock();
     }
   }
 

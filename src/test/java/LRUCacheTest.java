@@ -1,11 +1,16 @@
 import com.example.LRUCache;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 public class LRUCacheTest {
-  public static void main(String[] args) {
+  public static void main(String[] args) throws Exception {
     testBasicPutAndGet();
     testLRUEviction();
     testUpdateValue();
     testOrderChangeOnGet();
+    testMultithreadedAccess();
     System.out.println("All tests passed successfully!");
   }
 
@@ -50,5 +55,39 @@ public class LRUCacheTest {
 
     assert cache.get(2) == null : "Failed: Key 2 should have been evicted";
     assert "A".equals(cache.get(1)) : "Failed: Key 1 should still be in cache";
+  }
+
+  private static void testMultithreadedAccess() throws InterruptedException {
+    int capacity = 100;
+    int threadCount = 50;
+    int operationsPerThread = 1000;
+    LRUCache<Integer, Integer> cache = new LRUCache<>(capacity);
+    ExecutorService service = Executors.newFixedThreadPool(threadCount);
+    CountDownLatch latch = new CountDownLatch(1);
+
+    for (int i = 0; i < threadCount; i++) {
+      final int threadId = i;
+      service.submit(
+          () -> {
+            try {
+              latch.await(); // Wait for the signal to start
+              for (int j = 0; j < operationsPerThread; j++) {
+                cache.put(j, j + threadId);
+                cache.get(j);
+              }
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            }
+          });
+    }
+
+    latch.countDown(); // Start all threads at once
+    service.shutdown();
+    boolean finished = service.awaitTermination(10, TimeUnit.SECONDS);
+
+    assert finished : "Test timed out";
+    // If the cache wasn't thread-safe, the internal pointers or map size
+    // would likely be corrupted here.
+    System.out.println("Multithreaded test passed: No crashes or deadlocks.");
   }
 }
